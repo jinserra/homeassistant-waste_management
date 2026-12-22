@@ -43,10 +43,37 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 wm_services = await client.async_get_services(account_id)
                 service_names.update({svc.id: svc.name for svc in wm_services})
 
+            previous = coordinator.data or {}
             pickups = {}
+            failed = {}
             for svc_id in services:
-                pickups[svc_id] = await client.async_get_service_pickup(account_id, svc_id)
+                # One service returning bad data (for example a null date in a
+                # holiday notice) must not make every service unavailable.
+                try:
+                    pickups[svc_id] = await client.async_get_service_pickup(account_id, svc_id)
+                except Exception as err:  # noqa: BLE001
+                    failed[svc_id] = err
+                    if svc_id in previous:
+                        _LOGGER.warning(
+                            "Could not update service %s, keeping last known pickup dates: %s",
+                            svc_id,
+                            err,
+                        )
+                        pickups[svc_id] = previous[svc_id]
+                    else:
+                        _LOGGER.warning(
+                            "Could not update service %s and no earlier data is available: %s",
+                            svc_id,
+                            err,
+                        )
+
+            if services and len(failed) == len(services):
+                raise UpdateFailed(
+                    f"Could not fetch pickup data for any service: {next(iter(failed.values()))}"
+                )
             return pickups
+        except UpdateFailed:
+            raise
         except Exception as err:
             raise UpdateFailed(f"Error communicating with Waste Management API: {err}") from err
 
