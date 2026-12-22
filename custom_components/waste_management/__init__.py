@@ -10,8 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.httpx_client import get_async_client
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from waste_management import WMClient
-
+from .client import TolerantWMClient
 from .const import DOMAIN, CONF_ACCOUNT, CONF_SERVICES
 
 _LOGGER = logging.getLogger(__name__)
@@ -30,7 +29,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Check if options exist for CONF_SERVICES, otherwise fall back to data
     services = entry.options.get(CONF_SERVICES, entry.data.get(CONF_SERVICES, []))
 
-    client = WMClient(username, password, get_async_client(hass))
+    client = TolerantWMClient(username, password, get_async_client(hass))
     service_names: dict[str, str] = {}
 
     async def async_update_data():
